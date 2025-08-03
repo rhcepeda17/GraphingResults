@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>IM2015 Graph Results</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { font-family: Arial; margin: 20px; position: relative; }
+    #chartContainer { width: 100%; max-width: 1200px; margin: auto; }
+    textarea { width: 100%; height: 200px; font-family: monospace; margin-bottom: 20px; }
+    .summary {
+      font-size: 16px;
+      margin-top: 5px;
+      font-weight: bold;
+      text-align: center;
+    }
+    #clock {
+      text-align: center;
+      font-size: 24px;
+      font-weight: bold;
+      color: #222;
+      background-color: #eee;
+      padding: 8px 20px;
+      border-radius: 8px;
+      box-shadow: 1px 1px 5px rgba(0,0,0,0.1);
+      display: inline-block;
+      margin: 10px auto 5px auto;
+    }
+    .center {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    button {
+      padding: 10px 20px;
+      font-size: 16px;
+      cursor: pointer;
+      margin-bottom: 10px;
+    }
+  </style>
+</head>
+<body>
+
+<h2>IM2015 Graph Results</h2>
+
+<textarea id="rawInput">
+08-04 06:12
+825080406
+12
+Even&12
+08-04 06:10
+825080405
+9
+Odd&9
+08-04 06:08
+825080404
+5
+Odd&5
+08-04 06:06
+825080403
+79
+Odd&79
+08-04 06:04
+825080402
+45
+Odd&45
+08-04 06:02
+825080401
+4
+Even&4
+08-04 06:00
+8250803720
+35
+Odd&35
+08-04 05:58
+8250803719
+64
+Even&64
+</textarea>
+
+<button onclick="drawChart()">Draw Chart</button>
+
+<div class="center"><div id="clock">--:--:--</div></div>
+<div class="summary" id="summaryText">Even Count: 0 | Odd Count: 0</div>
+
+<div id="chartContainer">
+  <canvas id="lineChart"></canvas>
+  <div class="summary" id="categorySummaryText">Even Count: 0 | Odd Count: 0</div>
+  <canvas id="categoryChart"></canvas>
+</div>
+
+<script>
+// ?? Digital Clock
+function updateClock() {
+  const now = new Date();
+  const pad = n => n.toString().padStart(2, '0');
+  const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+  document.getElementById("clock").innerText = timeStr;
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+function drawChart() {
+  const raw = document.getElementById("rawInput").value.trim().split('\n');
+  const timestamps = [];
+  const dataValues = [];
+  const pointColors = [];
+  const categoryValues = [];
+  const categoryColors = [];
+  let evenCount = 0;
+  let oddCount = 0;
+
+  for (let i = 0; i < raw.length - 3; i += 4) {
+    const time = raw[i];
+    const resultLine = raw[i + 3];
+    const match = resultLine.match(/(Odd|Even)&(\d+)/);
+    if (match) {
+      const type = match[1];
+      const value = parseInt(match[2]);
+      const signedValue = type === "Odd" ? -value : value;
+
+      timestamps.push(time);
+      dataValues.push(signedValue);
+      pointColors.push(type === "Odd" ? "red" : "green");
+
+      if (type === "Odd") {
+        oddCount++;
+        categoryValues.push(-1); // fixed Odd
+        categoryColors.push("red");
+      } else {
+        evenCount++;
+        categoryValues.push(1);  // fixed Even
+        categoryColors.push("green");
+      }
+    }
+  }
+
+  const labels = timestamps.reverse();
+  const values = dataValues.reverse();
+  const colors = pointColors.reverse();
+  const categories = categoryValues.reverse();
+  const catColors = categoryColors.reverse();
+
+  // Update counts above both graphs
+  const summary = `Even Count: ${evenCount} | Odd Count: ${oddCount}`;
+  document.getElementById("summaryText").innerText = summary;
+  document.getElementById("categorySummaryText").innerText = summary;
+
+  // MAIN GRAPH
+  const ctx = document.getElementById("lineChart").getContext("2d");
+  if (window.myChart) window.myChart.destroy();
+  window.myChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [{
+        label: 'Even (positive), Odd (negative)',
+        data: values,
+        borderColor: 'blue',
+        pointBackgroundColor: colors,
+        backgroundColor: 'rgba(0,0,255,0.1)',
+        pointRadius: 4,
+        fill: true,
+        tension: 0.3
+      }]
+    },
+    options: {
+      responsive: true,
+      scales: {
+        x: { title: { display: true, text: 'Time' }, ticks: { autoSkip: true, maxTicksLimit: 30 } },
+        y: { title: { display: true, text: 'Value (Odd shown as negative)' }, beginAtZero: true }
+      },
+      plugins: {
+        title: {
+          display: true,
+          text: 'Continuous Mirrored Line Graph of Odd and Even Values',
+          font: { size: 18 }
+        },
+        tooltip: {
+          callbacks: {
+            label: ctx => {
+              const val = Math.abs(ctx.parsed.y);
+              const type = ctx.parsed.y < 0 ? 'Odd' : 'Even';
+              return `${type} Value: ${val}`;
+            }
+          }
+        }
+      }
+    }
+  });
+
+  // CATEGORY TRACKER
+  const catCtx = document.getElementById("categoryChart").getContext("2d");
+  if (window.catChart) window.catChart.destroy();
+  window.catChart = new Chart(catCtx, {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [{
+        label: 'Even = +1, Odd = -1',
+        data: categories,
+        borderColor: 'blue',
+        pointBackgroundColor: catColors,
+        backgroundColor: 'rgba(0,0,255,0.1)',
+        pointRadius: 4,
+        fill: true,
+        tension: 0.3
+      }]
+    },
+    options: {
+      responsive: true,
+      scales: {
+        x: { title: { display: true, text: 'Time' }, ticks: { autoSkip: true, maxTicksLimit: 30 } },
+        y: {
+          title: { display: true, text: 'Category' },
+          ticks: {
+            callback: val => val === 1 ? 'Even' : val === -1 ? 'Odd' : '',
+            stepSize: 1
+          },
+          min: -1.5,
+          max: 1.5
+        }
+      },
+      plugins: {
+        title: {
+          display: true,
+          text: 'Odd/Even Tracking Graph (Fixed Value: Even = +1, Odd = -1)',
+          font: { size: 16 }
+        },
+        tooltip: {
+          callbacks: {
+            label: ctx => ctx.parsed.y === 1 ? 'Even' : 'Odd'
+          }
+        }
+      }
+    }
+  });
+}
+</script>
+
+</body>
+</html>
